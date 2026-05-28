@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NearbyAI Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            padding: 20px;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        
+        .card {
+            background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        
+        h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+            color: var(--tg-theme-button-color, #3390ec);
+        }
+        
+        .subtitle {
+            font-size: 14px;
+            color: var(--tg-theme-hint-color, #8e8e93);
+            margin-bottom: 24px;
+        }
+        
+        .input-group {
+            margin-bottom: 16px;
+        }
+        
+        label {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid var(--tg-theme-hint-color, #ccc);
+            background: var(--tg-theme-bg-color, #fff);
+            color: var(--tg-theme-text-color, #000);
+            font-size: 16px;
+            font-family: inherit;
+            resize: vertical;
+        }
+        
+        textarea {
+            min-height: 80px;
+        }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background: var(--tg-theme-button-color, #3390ec);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 12px;
+            transition: opacity 0.2s;
+        }
+        
+        button:active {
+            opacity: 0.8;
+        }
+        
+        .button-outline {
+            background: transparent;
+            border: 1px solid var(--tg-theme-button-color, #3390ec);
+            color: var(--tg-theme-button-color, #3390ec);
+        }
+        
+        .result {
+            background: var(--tg-theme-secondary-bg-color, #f0f0f0);
+            border-radius: 12px;
+            padding: 16px;
+            margin-top: 16px;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            display: none;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .loading.active {
+            display: block;
+        }
+        
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--tg-theme-hint-color, #ccc);
+            border-top-color: var(--tg-theme-button-color, #3390ec);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .badge {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: var(--tg-theme-button-color, #3390ec);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .button-row {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .button-row button {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="badge" id="status">🟢 NearbyAI</div>
+    
+    <div class="container">
+        <div class="card">
+            <h1>✨ NearbyAI</h1>
+            <div class="subtitle">Твой ИИ-помощник в Telegram</div>
+            
+            <div class="input-group">
+                <label>🎨 Запрос для генерации</label>
+                <textarea id="prompt" placeholder="Например: кот в космосе, cyberpunk city, beautiful landscape..."></textarea>
+            </div>
+            
+            <button id="generateBtn">🎨 Сгенерировать картинку</button>
+            
+            <div class="button-row">
+                <button id="ocrBtn" class="button-outline">📸 Распознать текст</button>
+                <button id="solveBtn" class="button-outline">🧮 Решить задачу</button>
+            </div>
+            
+            <div id="loading" class="loading">
+                <div class="spinner"></div>
+                <div>🤔 Обрабатываю запрос...</div>
+            </div>
+            
+            <div id="result" class="result"></div>
+        </div>
+        
+        <div class="card">
+            <div class="subtitle">💡 Советы</div>
+            <div>• Нажми на кнопку, чтобы отправить запрос боту</div>
+            <div>• Ответ придёт в этот же чат</div>
+            <div>• Бот сам покажет результат</div>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+        
+        const promptEl = document.getElementById('prompt');
+        const generateBtn = document.getElementById('generateBtn');
+        const ocrBtn = document.getElementById('ocrBtn');
+        const solveBtn = document.getElementById('solveBtn');
+        const loadingEl = document.getElementById('loading');
+        const resultEl = document.getElementById('result');
+        
+        // Функция отправки запроса к боту
+        async function sendToBot(command, text) {
+            const BOT_TOKEN = '8699001635:AAGgU8nLoH_lfRqRKJZ27839CUP222eHWEM';
+            const url = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
+            
+            const formData = new FormData();
+            formData.append('chat_id', tg.initDataUnsafe.user.id);
+            formData.append('text', `${command} ${text}`);
+            formData.append('parse_mode', 'Markdown');
+            
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    body: formData
+                });
+                return await response.json();
+            } catch (error) {
+                console.error('Ошибка:', error);
+                return null;
+            }
+        }
+        
+        // Функция отправки фото для распознавания
+        async function sendPhotoToBot() {
+            tg.showPopup({
+                title: '📸 Отправка фото',
+                message: 'Отправьте фото в чат с ботом, затем используйте команду /ocr',
+                buttons: [{type: 'ok'}]
+            });
+        }
+        
+        // Генерация картинки
+        generateBtn.onclick = async () => {
+            const prompt = promptEl.value.trim();
+            if (!prompt) {
+                resultEl.innerHTML = '⚠️ *Введите описание картинки*';
+                resultEl.style.display = 'block';
+                return;
+            }
+            
+            loadingEl.classList.add('active');
+            resultEl.style.display = 'none';
+            
+            const result = await sendToBot('/image', prompt);
+            
+            loadingEl.classList.remove('active');
+            
+            if (result && result.ok) {
+                resultEl.innerHTML = '✅ *Запрос отправлен!*\n\nКартинка придёт в чат через 10-20 секунд.';
+                resultEl.style.display = 'block';
+                tg.close();
+            } else {
+                resultEl.innerHTML = '❌ *Ошибка отправки*\nПопробуйте позже.';
+                resultEl.style.display = 'block';
+            }
+        };
+        
+        // Распознавание текста
+        ocrBtn.onclick = () => {
+            tg.showPopup({
+                title: '📝 Распознавание текста',
+                message: 'Отправьте фото с текстом в чат, затем напишите команду /ocr',
+                buttons: [{type: 'ok'}]
+            });
+        };
+        
+        // Решение задач
+        solveBtn.onclick = () => {
+            tg.showPopup({
+                title: '🧮 Решение задач',
+                message: 'Отправьте фото с задачей в чат, затем напишите команду /solve',
+                buttons: [{type: 'ok'}]
+            });
+        };
+        
+        // Информация о пользователе
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            const user = tg.initDataUnsafe.user;
+            console.log('Пользователь:', user.first_name);
+        }
+        
+        // Показываем приветствие
+        resultEl.innerHTML = '👋 *Добро пожаловать!*\n\nВыберите действие выше.';
+        resultEl.style.display = 'block';
+    </script>
+</body>
+</html>
